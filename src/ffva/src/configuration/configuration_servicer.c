@@ -8,11 +8,14 @@
 #include <string.h>
 #include <platform.h>
 #include <xassert.h>
+#include <xcore/interrupt.h>
 
+#include "quadflashlib.h"
 #include "platform/platform_conf.h"
 #include "servicer.h"
 #include "configuration_servicer.h"
 #include "configuration_common.h"
+#include "platform/driver_instances.h"
 
 static uint8_t vnr_value = 0;
 
@@ -52,6 +55,12 @@ static agc_request_t agc_requests[NUM_AGC_VALUES];
 static uint32_t agc_applied_counts[NUM_AGC_VALUES];
 // The AGC stage writes the values of the AGC here after each frame.
 static volatile uint32_t agc_reports[NUM_AGC_VALUES];
+// The first AGC command from the host sets this flag. Before that, the AGC
+// stage does no work for the AGC commands, so a device that gets no AGC
+// command runs the AGC stage of version 1.3.1.
+static volatile uint32_t agc_sync_enabled;
+// The AGC stage sets this flag when the reports hold the values of a frame.
+static volatile uint32_t agc_reports_valid;
 
 static int agc_value_is_gain(enum e_agc_values agc_value)
 {
@@ -61,13 +70,21 @@ static int agc_value_is_gain(enum e_agc_values agc_value)
 static control_ret_t agc_read(enum e_agc_values agc_value, uint8_t *payload, size_t payload_len)
 {
     size_t value_len = agc_value_is_gain(agc_value) ? sizeof(float) : sizeof(uint8_t);
-    uint32_t value = agc_reports[agc_value];
+    uint32_t value;
 
     if (payload_len != 1 + value_len)
     {
         return SERVICER_WRONG_COMMAND_LEN;
     }
 
+    agc_sync_enabled = 1;
+    if (!agc_reports_valid)
+    {
+        // The AGC stage writes the reports with the next frame.
+        return SERVICER_COMMAND_RETRY;
+    }
+
+    value = agc_reports[agc_value];
     memcpy(&payload[1], &value, value_len);
     return CONTROL_SUCCESS;
 }
@@ -103,6 +120,7 @@ static control_ret_t agc_write(enum e_agc_values agc_value, const uint8_t *paylo
 
     agc_requests[agc_value].value = value;
     agc_requests[agc_value].count++;
+    agc_sync_enabled = 1;
     return CONTROL_SUCCESS;
 }
 
@@ -188,6 +206,11 @@ static void agc_apply(agc_state_t *agc, enum e_agc_values agc_value, uint32_t va
 
 void configuration_agc_sync(agc_state_t *agc)
 {
+    if (!agc_sync_enabled)
+    {
+        return;
+    }
+
     for (int i = 0; i < NUM_AGC_VALUES; i++)
     {
         uint32_t count = agc_requests[i].count;
@@ -204,6 +227,52 @@ void configuration_agc_sync(agc_state_t *agc)
     agc_reports[AGC_VALUE_MAX_GAIN] = agc_gain_to_bits(agc->config.max_gain);
     agc_reports[AGC_VALUE_MIN_GAIN] = agc_gain_to_bits(agc->config.min_gain);
     agc_reports[AGC_VALUE_LOSS_CONTROL] = agc->config.lc_enabled;
+    agc_reports_valid = 1;
+}
+
+#define FLASH_COMMAND_READ_STATUS_1 (0x05)
+#define FLASH_COMMAND_READ_STATUS_2 (0x35)
+#define FLASH_COMMAND_READ_ID       (0x9F)
+#define FLASH_ID_LEN                (3)
+#define FLASH_STATUS_PAYLOAD_LEN    (1 + 2 + FLASH_ID_LEN)
+
+// Sends one read command to the flash. The flash driver masks the interrupts
+// for each transfer in the same way.
+static int flash_read_command(unsigned int command, uint8_t *data, size_t len)
+{
+    int ret;
+
+    interrupt_mask_all();
+    ret = fl_command(command, NULL, 0, data, len);
+    interrupt_unmask_all();
+    return ret;
+}
+
+// Reads status registers 1 and 2 and the JEDEC ID of the flash. It sends only
+// read commands. A write command on this path can stop the boot of the device:
+// the quad enable bit is in status register 2.
+static control_ret_t flash_status_read(uint8_t *payload, size_t payload_len)
+{
+    uint32_t dummy = 0;
+    int failed = 0;
+
+    if (payload_len != FLASH_STATUS_PAYLOAD_LEN)
+    {
+        return SERVICER_WRONG_COMMAND_LEN;
+    }
+
+    // The flash library is not safe for calls from two tasks. The lock keeps
+    // new operations out of the queue of the flash task. The read returns
+    // when the flash task has completed all earlier operations. The flash
+    // task then waits, and the library is connected.
+    rtos_qspi_flash_lock(qspi_flash_ctx);
+    rtos_qspi_flash_read(qspi_flash_ctx, (uint8_t *) &dummy, 0, sizeof(dummy));
+    failed |= flash_read_command(FLASH_COMMAND_READ_STATUS_1, &payload[1], 1);
+    failed |= flash_read_command(FLASH_COMMAND_READ_STATUS_2, &payload[2], 1);
+    failed |= flash_read_command(FLASH_COMMAND_READ_ID, &payload[3], FLASH_ID_LEN);
+    rtos_qspi_flash_unlock(qspi_flash_ctx);
+
+    return failed ? CONTROL_ERROR : CONTROL_SUCCESS;
 }
 
 #endif /* ON_TILE(0) */
@@ -295,6 +364,12 @@ control_ret_t configuration_servicer_read_cmd(control_resource_info_t *res_info,
         case CONFIGURATION_SERVICER_RESID_AGC_LOSS_CONTROL:
         {
             ret = agc_read(cmd_id - CONFIGURATION_SERVICER_RESID_AGC_ADAPT, payload, payload_len);
+            payload[0] = ret;
+        }
+        break;
+        case CONFIGURATION_SERVICER_RESID_FLASH_STATUS:
+        {
+            ret = flash_status_read(payload, payload_len);
             payload[0] = ret;
         }
         break;

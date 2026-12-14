@@ -17,8 +17,10 @@
 #define CONFIGURATION_SERVICER_RESID_AGC_MAX_GAIN       0x52
 #define CONFIGURATION_SERVICER_RESID_AGC_MIN_GAIN       0x53
 #define CONFIGURATION_SERVICER_RESID_AGC_LOSS_CONTROL   0x54
+// Read only.
+#define CONFIGURATION_SERVICER_RESID_FLASH_STATUS       0x60
 
-// The servicer does not use the command map. The map does not have the AGC commands.
+// The servicer does not use the command map. The map does not have the AGC commands and the flash status command.
 #define NUM_CONFIGURATION_SERVICER_RESID_CMDS           3
 
 static control_cmd_info_t configuration_servicer_resid_cmd_map[] =
@@ -66,4 +68,5 @@ enum e_pipeline_processing_stages configuration_get_channel_0_stage();
 enum e_pipeline_processing_stages configuration_get_channel_1_stage();
 
 // Applies the AGC requests from the host and reports the AGC values. Call it from the AGC stage, one time for each frame.
+// It does nothing until the host sends the first AGC command.
 void configuration_agc_sync(agc_state_t *agc);
