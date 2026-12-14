@@ -98,7 +98,10 @@ static void stage_vnr_and_ic(frame_data_t *frame_data)
 
     /* Intentionally ignoring comms ch from here on out */
     memcpy(frame_data->samples[0], ic_output, appconfAUDIO_PIPELINE_FRAME_ADVANCE * sizeof(int32_t));
-    memcpy(frame_data->aec_reference_audio_samples[0], ic_output, appconfAUDIO_PIPELINE_FRAME_ADVANCE * sizeof(int32_t));   // Store the interference cancelled audio in the first reference channel
+    // Keep the reference when an output channel uses it.
+    if (configuration_get_channel_0_stage() != PIPELINE_STAGE_REF && configuration_get_channel_1_stage() != PIPELINE_STAGE_REF) {
+        memcpy(frame_data->aec_reference_audio_samples[0], ic_output, appconfAUDIO_PIPELINE_FRAME_ADVANCE * sizeof(int32_t));   // Store the interference cancelled audio in the first reference channel
+    }
 #endif
 }
 
@@ -117,6 +120,14 @@ static void stage_ns(frame_data_t *frame_data)
 #endif
 }
 
+// Not inline: the stack frame of stage_agc and the stack size of its task then
+// stay the same as without this call.
+__attribute__((noinline))
+static void agc_sync_configuration(void)
+{
+    configuration_agc_sync(&agc_stage_state.state);
+}
+
 static void stage_agc(frame_data_t *frame_data)
 {
 #if appconfAUDIO_PIPELINE_SKIP_AGC
@@ -133,6 +144,7 @@ static void stage_agc(frame_data_t *frame_data)
             agc_output,
             frame_data->samples[0],
             &agc_stage_state.md);
+    agc_sync_configuration();
     memcpy(frame_data->samples, agc_output, appconfAUDIO_PIPELINE_FRAME_ADVANCE * sizeof(int32_t));
 #endif
 }

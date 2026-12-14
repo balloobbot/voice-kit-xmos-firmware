@@ -183,6 +183,9 @@ int audio_pipeline_output(void *output_app_data,
         } else if (channel_0_stage == PIPELINE_STAGE_AGC) {
             // AEC+IC+NS+AGC processed audio
             tmp[j][0] = *(tmpptr + j);
+        } else if (channel_0_stage == PIPELINE_STAGE_REF) {
+            // Echo reference
+            tmp[j][0] = *(tmpptr + j + (2 * frame_count));
         }
 
         enum e_pipeline_processing_stages channel_1_stage = configuration_get_channel_1_stage();
@@ -201,6 +204,9 @@ int audio_pipeline_output(void *output_app_data,
         } else if (channel_1_stage == PIPELINE_STAGE_AGC) {
             // AEC+IC+NS+AGC processed audio
             tmp[j][1] = *(tmpptr + j);
+        } else if (channel_1_stage == PIPELINE_STAGE_REF) {
+            // Echo reference
+            tmp[j][1] = *(tmpptr + j + (2 * frame_count));
         }
     }
 
