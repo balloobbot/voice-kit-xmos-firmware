@@ -15,6 +15,7 @@ on:
   push:
     branches:
       - "dev"
+      - "ci-run-test"
 
   pull_request:
 
