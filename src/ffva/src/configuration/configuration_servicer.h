@@ -30,11 +30,20 @@
 /* AGC loss control: 1 = on, 0 = off (see audio_pipeline_set_agc_loss_control()) */
 #define CONFIGURATION_SERVICER_RESID_AGC_LOSS_CONTROL   0x56
 
+/* Test settings (see audio_pipeline_set_ic_fast_ratio() and audio_pipeline_set_agc_thresholds()):
+ * float32, little-endian. IC fast ratio threshold: above 1 to 100. AGC thresholds: above 0 to 1,
+ * and the lower one is below the upper one. */
+#define CONFIGURATION_SERVICER_RESID_IC_FAST_RATIO      0x57
+#define CONFIGURATION_SERVICER_RESID_AGC_UPPER          0x58
+#define CONFIGURATION_SERVICER_RESID_AGC_LOWER          0x59
+/* Read only: uint32, little-endian (see audio_pipeline_ic_resets()) */
+#define CONFIGURATION_SERVICER_RESID_IC_RESETS          0x5A
+
 // Read only.
 #define CONFIGURATION_SERVICER_RESID_FLASH_STATUS       0x60
 
 // The servicer does not use the command map. The map does not have the flash status command.
-#define NUM_CONFIGURATION_SERVICER_RESID_CMDS           10
+#define NUM_CONFIGURATION_SERVICER_RESID_CMDS           14
 
 static control_cmd_info_t configuration_servicer_resid_cmd_map[] =
 {
@@ -48,6 +57,10 @@ static control_cmd_info_t configuration_servicer_resid_cmd_map[] =
     { CONFIGURATION_SERVICER_RESID_AGC_ADAPT, 1, sizeof(uint8_t), CMD_READ_WRITE },
     { CONFIGURATION_SERVICER_RESID_AGC_GAIN, 4, sizeof(uint8_t), CMD_WRITE_ONLY },
     { CONFIGURATION_SERVICER_RESID_AGC_LOSS_CONTROL, 1, sizeof(uint8_t), CMD_READ_WRITE },
+    { CONFIGURATION_SERVICER_RESID_IC_FAST_RATIO, 4, sizeof(uint8_t), CMD_READ_WRITE },
+    { CONFIGURATION_SERVICER_RESID_AGC_UPPER, 4, sizeof(uint8_t), CMD_READ_WRITE },
+    { CONFIGURATION_SERVICER_RESID_AGC_LOWER, 4, sizeof(uint8_t), CMD_READ_WRITE },
+    { CONFIGURATION_SERVICER_RESID_IC_RESETS, 4, sizeof(uint8_t), CMD_READ_ONLY },
 };
 
 enum e_pipeline_processing_stages

@@ -32,6 +32,10 @@ static uint8_t agc_loss_control = 0;
 static float agc_min_gain = 0.0f;
 static uint8_t agc_adapt = 1;
 
+static float ic_fast_ratio = 1.5f;
+static float agc_upper = 0.9999f;
+static float agc_lower = 0.7f;
+
 #if ON_TILE(FLASH_TILE_NO)
 
 #define FLASH_COMMAND_READ_STATUS_1 (0x05)
@@ -244,6 +248,33 @@ control_ret_t configuration_servicer_read_cmd(control_resource_info_t *res_info,
             }
         }
         break;
+        case CONFIGURATION_SERVICER_RESID_IC_FAST_RATIO:
+        case CONFIGURATION_SERVICER_RESID_AGC_UPPER:
+        case CONFIGURATION_SERVICER_RESID_AGC_LOWER:
+        case CONFIGURATION_SERVICER_RESID_IC_RESETS:
+        {
+            if (payload_len == 1 + 4)
+            {
+                payload[0] = 0;
+                if (cmd_id == CONFIGURATION_SERVICER_RESID_IC_RESETS)
+                {
+                    const uint32_t resets = audio_pipeline_ic_resets();
+                    memcpy(&payload[1], &resets, sizeof(resets));
+                }
+                else
+                {
+                    const float value = (cmd_id == CONFIGURATION_SERVICER_RESID_IC_FAST_RATIO) ? ic_fast_ratio
+                                      : (cmd_id == CONFIGURATION_SERVICER_RESID_AGC_UPPER) ? agc_upper : agc_lower;
+                    memcpy(&payload[1], &value, sizeof(value));
+                }
+            }
+            else
+            {
+                ret = SERVICER_WRONG_COMMAND_LEN;
+                payload[0] = ret;
+            }
+        }
+        break;
         default:
         {
             // rtos_printf("CONFIGURATION_SERVICER UNHANDLED COMMAND!!!\n");
@@ -384,6 +415,46 @@ control_ret_t configuration_servicer_write_cmd(control_resource_info_t *res_info
             {
                 agc_loss_control = payload[0];
                 audio_pipeline_set_agc_loss_control(payload[0]);
+            }
+            else
+            {
+                ret = CONTROL_DATA_LENGTH_ERROR;
+            }
+        }
+        break;
+        case CONFIGURATION_SERVICER_RESID_IC_FAST_RATIO:
+        {
+            float value = 0.0f;  /* out of range, for a wrong length */
+            if (payload_len == sizeof(value))
+            {
+                memcpy(&value, payload, sizeof(value));
+            }
+            if (value > 1.0f && value <= 100.0f)  /* false for NaN */
+            {
+                ic_fast_ratio = value;
+                audio_pipeline_set_ic_fast_ratio(value);
+            }
+            else
+            {
+                ret = CONTROL_DATA_LENGTH_ERROR;
+            }
+        }
+        break;
+        case CONFIGURATION_SERVICER_RESID_AGC_UPPER:
+        case CONFIGURATION_SERVICER_RESID_AGC_LOWER:
+        {
+            float value = 0.0f;  /* out of range, for a wrong length */
+            if (payload_len == sizeof(value))
+            {
+                memcpy(&value, payload, sizeof(value));
+            }
+            const float upper = (cmd_id == CONFIGURATION_SERVICER_RESID_AGC_UPPER) ? value : agc_upper;
+            const float lower = (cmd_id == CONFIGURATION_SERVICER_RESID_AGC_LOWER) ? value : agc_lower;
+            if (lower > 0.0f && lower < upper && upper <= 1.0f)  /* false for NaN */
+            {
+                agc_upper = upper;
+                agc_lower = lower;
+                audio_pipeline_set_agc_thresholds(upper, lower);
             }
             else
             {

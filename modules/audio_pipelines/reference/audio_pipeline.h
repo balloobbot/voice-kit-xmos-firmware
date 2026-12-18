@@ -112,4 +112,22 @@ void audio_pipeline_set_agc_gain(float gain);
  */
 void audio_pipeline_agc_status(uint8_t status[16]);
 
+/**
+ * Test setting: the fast ratio threshold of the interference canceller. The IC clears
+ * its filter in a frame where the ratio of its output energy to its input energy is
+ * above it. The default is the value of lib_voice, 1.5.
+ */
+void audio_pipeline_set_ic_fast_ratio(float threshold);
+
+/** Frames since boot in which the interference canceller cleared its filter. */
+uint32_t audio_pipeline_ic_resets(void);
+
+/**
+ * Test setting: the thresholds of the AGC's gain adaption, as a peak of the output
+ * relative to full scale. The AGC lowers its gain above upper and raises it below
+ * lower. The defaults are the values of lib_agc's ASR profile, 0.9999 and 0.7. The
+ * soft clipping of the AGC starts at 0.5.
+ */
+void audio_pipeline_set_agc_thresholds(float upper, float lower);
+
 #endif /* AUDIO_PIPELINE_H_ */

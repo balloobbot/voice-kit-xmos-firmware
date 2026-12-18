@@ -42,6 +42,14 @@ static vnr_pred_stage_ctx_t DWORD_ALIGNED vnr_pred_stage_state = {};
 static ns_stage_ctx_t DWORD_ALIGNED ns_stage_state = {};
 static agc_stage_ctx_t DWORD_ALIGNED agc_stage_state = {};
 
+/* Test settings of the host (see audio_pipeline_set_ic_fast_ratio() and
+ * audio_pipeline_set_agc_thresholds()). Written by the device control task, read by
+ * the stages. */
+static volatile float ic_fast_ratio = IC_INIT_FAST_RATIO_THRESHOLD;
+static volatile uint32_t ic_resets = 0;
+static volatile float agc_upper_threshold = 0.9999f;
+static volatile float agc_lower_threshold = 0.7f;
+
 static void *audio_pipeline_input_i(void *input_app_data)
 {
     frame_data_t *frame_data;
@@ -82,10 +90,16 @@ static void stage_vnr_and_ic(frame_data_t *frame_data)
     // tile 0 pipeline, frame_data->samples[0] is mic0(Modified during call) and frame_data->samples[1] is mic1
     // The performance of this filter has been optimised for a 71mm mic separation distance.
     // int32_t samples[2][appconfAUDIO_PIPELINE_FRAME_ADVANCE];
+    ic_adaption_controller_state_t *ic_ctrl = &ic_stage_state.state.ic_adaption_controller_state;
+    ic_ctrl->adaption_controller_config.fast_ratio_threshold = f32_to_float_s32(ic_fast_ratio);
     ic_filter(&ic_stage_state.state,
               frame_data->samples[0],
               frame_data->samples[1],
               ic_output);
+    /* ic_filter() cleared its filter on this condition */
+    if (float_s32_gt(ic_ctrl->fast_ratio, ic_ctrl->adaption_controller_config.fast_ratio_threshold)) {
+        ic_resets++;
+    }
 
     /* The IC keeps the smoothed VNR of its input for its own adaption */
     float_s32_t input_vnr_pred;
@@ -228,6 +242,8 @@ static void stage_agc(frame_data_t *frame_data)
     /* Each frame, so a reset keeps the settings */
     cfg->adapt = agc_adapt;
     cfg->min_gain = f32_to_float_s32(agc_min_gain);
+    cfg->upper_threshold = f32_to_float_s32(agc_upper_threshold);
+    cfg->lower_threshold = f32_to_float_s32(agc_lower_threshold);
     if (agc_gain_requested) {
         /* Clear the flag before the read: a later write then counts for the next frame */
         agc_gain_requested = 0;
@@ -324,6 +340,22 @@ void audio_pipeline_set_agc_gain(float gain)
 {
     agc_gain_request = gain;
     agc_gain_requested = 1;
+}
+
+void audio_pipeline_set_ic_fast_ratio(float threshold)
+{
+    ic_fast_ratio = threshold;
+}
+
+uint32_t audio_pipeline_ic_resets(void)
+{
+    return ic_resets;
+}
+
+void audio_pipeline_set_agc_thresholds(float upper, float lower)
+{
+    agc_upper_threshold = upper;
+    agc_lower_threshold = lower;
 }
 
 void audio_pipeline_agc_status(uint8_t status[16])
