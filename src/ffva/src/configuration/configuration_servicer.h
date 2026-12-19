@@ -39,11 +39,20 @@
 /* Read only: uint32, little-endian (see audio_pipeline_ic_resets()) */
 #define CONFIGURATION_SERVICER_RESID_IC_RESETS          0x5A
 
+/* Test settings of the two microphone canceller (see audio_pipeline_set_mic_cleaner()).
+ * Enable: uint8, 0 or 1. Memory in seconds (0.05 to 10) and floor in dB (-140 to 0): float32,
+ * little-endian. */
+#define CONFIGURATION_SERVICER_RESID_MIC_CLEANER        0x5B
+#define CONFIGURATION_SERVICER_RESID_MIC_CLEANER_MEMORY 0x5C
+#define CONFIGURATION_SERVICER_RESID_MIC_CLEANER_FLOOR  0x5D
+/* Read only: uint32, little-endian (see audio_pipeline_mic_cleaner_ticks()) */
+#define CONFIGURATION_SERVICER_RESID_MIC_CLEANER_TICKS  0x5E
+
 // Read only.
 #define CONFIGURATION_SERVICER_RESID_FLASH_STATUS       0x60
 
 // The servicer does not use the command map. The map does not have the flash status command.
-#define NUM_CONFIGURATION_SERVICER_RESID_CMDS           14
+#define NUM_CONFIGURATION_SERVICER_RESID_CMDS           18
 
 static control_cmd_info_t configuration_servicer_resid_cmd_map[] =
 {
@@ -61,6 +70,10 @@ static control_cmd_info_t configuration_servicer_resid_cmd_map[] =
     { CONFIGURATION_SERVICER_RESID_AGC_UPPER, 4, sizeof(uint8_t), CMD_READ_WRITE },
     { CONFIGURATION_SERVICER_RESID_AGC_LOWER, 4, sizeof(uint8_t), CMD_READ_WRITE },
     { CONFIGURATION_SERVICER_RESID_IC_RESETS, 4, sizeof(uint8_t), CMD_READ_ONLY },
+    { CONFIGURATION_SERVICER_RESID_MIC_CLEANER, 1, sizeof(uint8_t), CMD_READ_WRITE },
+    { CONFIGURATION_SERVICER_RESID_MIC_CLEANER_MEMORY, 4, sizeof(uint8_t), CMD_READ_WRITE },
+    { CONFIGURATION_SERVICER_RESID_MIC_CLEANER_FLOOR, 4, sizeof(uint8_t), CMD_READ_WRITE },
+    { CONFIGURATION_SERVICER_RESID_MIC_CLEANER_TICKS, 4, sizeof(uint8_t), CMD_READ_ONLY },
 };
 
 enum e_pipeline_processing_stages

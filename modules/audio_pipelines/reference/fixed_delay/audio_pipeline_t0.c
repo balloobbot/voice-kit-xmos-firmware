@@ -49,6 +49,9 @@ static volatile float ic_fast_ratio = IC_INIT_FAST_RATIO_THRESHOLD;
 static volatile uint32_t ic_resets = 0;
 static volatile float agc_upper_threshold = 0.9999f;
 static volatile float agc_lower_threshold = 0.7f;
+/* Longest run time of the two microphone canceller since the last read, in timer ticks.
+ * Written by stage_vnr_and_ic(), read and cleared by the device control task. */
+static volatile uint32_t mic_cleaner_ticks_max = 0;
 
 static void *audio_pipeline_input_i(void *input_app_data)
 {
@@ -120,6 +123,14 @@ static void stage_vnr_and_ic(frame_data_t *frame_data)
     frame_data->vnr_pred = vnr_pred_stage_state.output_vnr_pred;
 
     ic_adapt(&ic_stage_state.state);
+
+    if (frame_data->mic_cleaner_active) {
+        /* The two microphone canceller of tile 1 replaces the IC output */
+        memcpy(ic_output, frame_data->aec_reference_audio_samples[1], sizeof(ic_output));
+        if (frame_data->mic_cleaner_ticks > mic_cleaner_ticks_max) {
+            mic_cleaner_ticks_max = frame_data->mic_cleaner_ticks;
+        }
+    }
 
     /* Intentionally ignoring comms ch from here on out */
     memcpy(frame_data->samples[0], ic_output, appconfAUDIO_PIPELINE_FRAME_ADVANCE * sizeof(int32_t));
@@ -390,6 +401,24 @@ void audio_pipeline_set_aec_ref_gain(float gain)
     if (gain > 127.0f) gain = 127.0f;
     int32_t gain_q24 = (int32_t)(gain * 16777216.0f + 0.5f);
     rtos_intertile_tx(intertile_ctx, appconfAEC_REF_GAIN_PORT, &gain_q24, sizeof(gain_q24));
+}
+
+void audio_pipeline_set_mic_cleaner(uint32_t id, float value)
+{
+    /* The AEC's tile runs it, and tells this message from the others by its length
+     * (audio_pipeline_t1.c) */
+    const struct {
+        uint32_t id;
+        float value;
+    } setting = {id, value};
+    rtos_intertile_tx(intertile_ctx, appconfAEC_REF_GAIN_PORT, (void *)&setting, sizeof(setting));
+}
+
+uint32_t audio_pipeline_mic_cleaner_ticks(void)
+{
+    const uint32_t ticks = mic_cleaner_ticks_max;
+    mic_cleaner_ticks_max = 0;
+    return ticks;
 }
 
 void audio_pipeline_set_aec_ref_channels(uint8_t channels)

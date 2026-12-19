@@ -36,6 +36,10 @@ static float ic_fast_ratio = 1.5f;
 static float agc_upper = 0.9999f;
 static float agc_lower = 0.7f;
 
+static uint8_t mic_cleaner = 0;
+static float mic_cleaner_memory = 0.5f;
+static float mic_cleaner_floor = -90.0f;
+
 #if ON_TILE(FLASH_TILE_NO)
 
 #define FLASH_COMMAND_READ_STATUS_1 (0x05)
@@ -248,6 +252,45 @@ control_ret_t configuration_servicer_read_cmd(control_resource_info_t *res_info,
             }
         }
         break;
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER:
+        {
+            if (payload_len == 1 + sizeof(mic_cleaner))
+            {
+                payload[0] = 0;
+                payload[1] = mic_cleaner;
+            }
+            else
+            {
+                ret = SERVICER_WRONG_COMMAND_LEN;
+                payload[0] = ret;
+            }
+        }
+        break;
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER_MEMORY:
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER_FLOOR:
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER_TICKS:
+        {
+            if (payload_len == 1 + 4)
+            {
+                payload[0] = 0;
+                if (cmd_id == CONFIGURATION_SERVICER_RESID_MIC_CLEANER_TICKS)
+                {
+                    const uint32_t ticks = audio_pipeline_mic_cleaner_ticks();
+                    memcpy(&payload[1], &ticks, sizeof(ticks));
+                }
+                else
+                {
+                    const float value = (cmd_id == CONFIGURATION_SERVICER_RESID_MIC_CLEANER_MEMORY) ? mic_cleaner_memory : mic_cleaner_floor;
+                    memcpy(&payload[1], &value, sizeof(value));
+                }
+            }
+            else
+            {
+                ret = SERVICER_WRONG_COMMAND_LEN;
+                payload[0] = ret;
+            }
+        }
+        break;
         case CONFIGURATION_SERVICER_RESID_IC_FAST_RATIO:
         case CONFIGURATION_SERVICER_RESID_AGC_UPPER:
         case CONFIGURATION_SERVICER_RESID_AGC_LOWER:
@@ -433,6 +476,55 @@ control_ret_t configuration_servicer_write_cmd(control_resource_info_t *res_info
             {
                 ic_fast_ratio = value;
                 audio_pipeline_set_ic_fast_ratio(value);
+            }
+            else
+            {
+                ret = CONTROL_DATA_LENGTH_ERROR;
+            }
+        }
+        break;
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER:
+        {
+            if (payload_len == 1 && payload[0] <= 1)
+            {
+                mic_cleaner = payload[0];
+                audio_pipeline_set_mic_cleaner(AUDIO_PIPELINE_MIC_CLEANER_ENABLE, (float)mic_cleaner);
+            }
+            else
+            {
+                ret = CONTROL_DATA_LENGTH_ERROR;
+            }
+        }
+        break;
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER_MEMORY:
+        {
+            float value = 0.0f;  /* out of range, for a wrong length */
+            if (payload_len == sizeof(value))
+            {
+                memcpy(&value, payload, sizeof(value));
+            }
+            if (value >= 0.05f && value <= 10.0f)  /* false for NaN */
+            {
+                mic_cleaner_memory = value;
+                audio_pipeline_set_mic_cleaner(AUDIO_PIPELINE_MIC_CLEANER_MEMORY, value);
+            }
+            else
+            {
+                ret = CONTROL_DATA_LENGTH_ERROR;
+            }
+        }
+        break;
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER_FLOOR:
+        {
+            float value = 1.0f;  /* out of range, for a wrong length */
+            if (payload_len == sizeof(value))
+            {
+                memcpy(&value, payload, sizeof(value));
+            }
+            if (value >= -140.0f && value <= 0.0f)  /* false for NaN */
+            {
+                mic_cleaner_floor = value;
+                audio_pipeline_set_mic_cleaner(AUDIO_PIPELINE_MIC_CLEANER_FLOOR, value);
             }
             else
             {

@@ -130,4 +130,19 @@ uint32_t audio_pipeline_ic_resets(void);
  */
 void audio_pipeline_set_agc_thresholds(float upper, float lower);
 
+/**
+ * Test setting: the two microphone canceller (mic_cleaner.h). It runs after the AEC,
+ * and its output replaces the output of the interference canceller.
+ */
+#define AUDIO_PIPELINE_MIC_CLEANER_ENABLE   (0) /* 0 off (default), other values on */
+#define AUDIO_PIPELINE_MIC_CLEANER_MEMORY   (1) /* memory of its statistics in seconds, default 0.5 */
+#define AUDIO_PIPELINE_MIC_CLEANER_FLOOR    (2) /* floor in dB relative to full scale, default -90 */
+void audio_pipeline_set_mic_cleaner(uint32_t id, float value);
+
+/**
+ * Longest run time of the two microphone canceller for a frame since the last call, in
+ * timer ticks of 10 ns. 0 when it did not run.
+ */
+uint32_t audio_pipeline_mic_cleaner_ticks(void);
+
 #endif /* AUDIO_PIPELINE_H_ */
