@@ -49,6 +49,8 @@ static volatile uint8_t mic_cleaner_enabled = 0;
 static volatile float mic_cleaner_memory_s = 0.5f;
 static volatile float mic_cleaner_floor_db = -90.0f;
 static volatile uint32_t mic_cleaner_settings = 0;
+static volatile uint8_t mic_cleaner_hold_wanted = 0;
+static volatile uint32_t mic_cleaner_hold_commands = 0;
 static mic_cleaner_state_t DWORD_ALIGNED mic_cleaner_state;
 
 typedef struct {
@@ -68,14 +70,19 @@ static void aec_ref_gain_rx(void *arg)
         } else if (len == sizeof(mic_cleaner_setting_t)) {
             mic_cleaner_setting_t setting;
             rtos_intertile_rx_data(intertile_ctx, &setting, sizeof(setting));
-            if (setting.id == AUDIO_PIPELINE_MIC_CLEANER_ENABLE) {
-                mic_cleaner_enabled = setting.value != 0.0f;
-            } else if (setting.id == AUDIO_PIPELINE_MIC_CLEANER_MEMORY) {
-                mic_cleaner_memory_s = setting.value;
-            } else if (setting.id == AUDIO_PIPELINE_MIC_CLEANER_FLOOR) {
-                mic_cleaner_floor_db = setting.value;
+            if (setting.id == AUDIO_PIPELINE_MIC_CLEANER_HOLD) {
+                mic_cleaner_hold_wanted = setting.value != 0.0f;
+                mic_cleaner_hold_commands++;
+            } else {
+                if (setting.id == AUDIO_PIPELINE_MIC_CLEANER_ENABLE) {
+                    mic_cleaner_enabled = setting.value != 0.0f;
+                } else if (setting.id == AUDIO_PIPELINE_MIC_CLEANER_MEMORY) {
+                    mic_cleaner_memory_s = setting.value;
+                } else if (setting.id == AUDIO_PIPELINE_MIC_CLEANER_FLOOR) {
+                    mic_cleaner_floor_db = setting.value;
+                }
+                mic_cleaner_settings++;
             }
-            mic_cleaner_settings++;
         } else if (len == sizeof(uint8_t)) {
             uint8_t channels;
             rtos_intertile_rx_data(intertile_ctx, &channels, sizeof(channels));
@@ -282,12 +289,16 @@ static void stage_mic_cleaner(frame_data_t *frame_data)
 {
     static uint8_t active = 0;
     static uint32_t settings = 0;
+    static uint32_t hold_commands = 0;
 
     const uint8_t enabled = mic_cleaner_enabled;
     const uint32_t settings_now = mic_cleaner_settings;
+    const uint32_t hold_commands_now = mic_cleaner_hold_commands;
     if (enabled && !active) {
         mic_cleaner_init(&mic_cleaner_state);
         settings = settings_now - 1;
+        /* A hold command from before the start does not count */
+        hold_commands = hold_commands_now;
     }
     active = enabled;
     if (!enabled) {
@@ -297,13 +308,18 @@ static void stage_mic_cleaner(frame_data_t *frame_data)
         settings = settings_now;
         mic_cleaner_set(&mic_cleaner_state, mic_cleaner_memory_s, mic_cleaner_floor_db);
     }
+    /* The run time includes a release, which copies the coefficients */
     const uint32_t start = get_reference_time();
+    if (hold_commands != hold_commands_now) {
+        hold_commands = hold_commands_now;
+        mic_cleaner_hold(&mic_cleaner_state, mic_cleaner_hold_wanted);
+    }
     mic_cleaner_process(&mic_cleaner_state,
                         frame_data->samples[0],
                         frame_data->samples[1],
                         frame_data->aec_reference_audio_samples[1]);
     frame_data->mic_cleaner_ticks = get_reference_time() - start;
-    frame_data->mic_cleaner_active = 1;
+    frame_data->mic_cleaner_active = mic_cleaner_state.hold ? 2 : 1;
 }
 
 static void initialize_pipeline_stages(void)

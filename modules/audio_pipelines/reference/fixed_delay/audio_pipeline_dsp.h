@@ -51,7 +51,8 @@ typedef struct {
     float_s32_t aec_corr_factor;
     int32_t ref_active_flag;
     /* Set by the two microphone canceller on tile 1: its output is in
-     * aec_reference_audio_samples[1], and this is its run time in timer ticks (10 ns). */
+     * aec_reference_audio_samples[1], and this is its run time in timer ticks (10 ns).
+     * mic_cleaner_active is 2 in a hold. */
     int32_t mic_cleaner_active;
     uint32_t mic_cleaner_ticks;
 } frame_data_t;

@@ -52,6 +52,7 @@ static volatile float agc_lower_threshold = 0.7f;
 /* Longest run time of the two microphone canceller since the last read, in timer ticks.
  * Written by stage_vnr_and_ic(), read and cleared by the device control task. */
 static volatile uint32_t mic_cleaner_ticks_max = 0;
+static volatile uint8_t mic_cleaner_held = 0;
 
 static void *audio_pipeline_input_i(void *input_app_data)
 {
@@ -131,6 +132,7 @@ static void stage_vnr_and_ic(frame_data_t *frame_data)
             mic_cleaner_ticks_max = frame_data->mic_cleaner_ticks;
         }
     }
+    mic_cleaner_held = frame_data->mic_cleaner_active == 2;
 
     /* Intentionally ignoring comms ch from here on out */
     memcpy(frame_data->samples[0], ic_output, appconfAUDIO_PIPELINE_FRAME_ADVANCE * sizeof(int32_t));
@@ -412,6 +414,11 @@ void audio_pipeline_set_mic_cleaner(uint32_t id, float value)
         float value;
     } setting = {id, value};
     rtos_intertile_tx(intertile_ctx, appconfAEC_REF_GAIN_PORT, (void *)&setting, sizeof(setting));
+}
+
+uint8_t audio_pipeline_mic_cleaner_held(void)
+{
+    return mic_cleaner_held;
 }
 
 uint32_t audio_pipeline_mic_cleaner_ticks(void)

@@ -47,12 +47,15 @@
 #define CONFIGURATION_SERVICER_RESID_MIC_CLEANER_FLOOR  0x5D
 /* Read only: uint32, little-endian (see audio_pipeline_mic_cleaner_ticks()) */
 #define CONFIGURATION_SERVICER_RESID_MIC_CLEANER_TICKS  0x5E
+/* Hold of the two microphone canceller (see mic_cleaner_hold()): uint8. Write 1 to start a hold
+ * or to start its time limit again, 0 to release it. Read: 1 while the canceller is in a hold. */
+#define CONFIGURATION_SERVICER_RESID_MIC_CLEANER_HOLD   0x5F
 
 // Read only.
 #define CONFIGURATION_SERVICER_RESID_FLASH_STATUS       0x60
 
 // The servicer does not use the command map. The map does not have the flash status command.
-#define NUM_CONFIGURATION_SERVICER_RESID_CMDS           18
+#define NUM_CONFIGURATION_SERVICER_RESID_CMDS           19
 
 static control_cmd_info_t configuration_servicer_resid_cmd_map[] =
 {
@@ -74,6 +77,7 @@ static control_cmd_info_t configuration_servicer_resid_cmd_map[] =
     { CONFIGURATION_SERVICER_RESID_MIC_CLEANER_MEMORY, 4, sizeof(uint8_t), CMD_READ_WRITE },
     { CONFIGURATION_SERVICER_RESID_MIC_CLEANER_FLOOR, 4, sizeof(uint8_t), CMD_READ_WRITE },
     { CONFIGURATION_SERVICER_RESID_MIC_CLEANER_TICKS, 4, sizeof(uint8_t), CMD_READ_ONLY },
+    { CONFIGURATION_SERVICER_RESID_MIC_CLEANER_HOLD, 1, sizeof(uint8_t), CMD_READ_WRITE },
 };
 
 enum e_pipeline_processing_stages

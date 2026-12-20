@@ -137,7 +137,14 @@ void audio_pipeline_set_agc_thresholds(float upper, float lower);
 #define AUDIO_PIPELINE_MIC_CLEANER_ENABLE   (0) /* 0 off (default), other values on */
 #define AUDIO_PIPELINE_MIC_CLEANER_MEMORY   (1) /* memory of its statistics in seconds, default 0.5 */
 #define AUDIO_PIPELINE_MIC_CLEANER_FLOOR    (2) /* floor in dB relative to full scale, default -90 */
+#define AUDIO_PIPELINE_MIC_CLEANER_HOLD     (3) /* 0 release, other values hold (see mic_cleaner_hold()) */
 void audio_pipeline_set_mic_cleaner(uint32_t id, float value);
+
+/**
+ * 1 when the two microphone canceller was in a hold at the last audio frame. A hold ends by
+ * itself after MIC_CLEANER_HOLD_STEPS.
+ */
+uint8_t audio_pipeline_mic_cleaner_held(void);
 
 /**
  * Longest run time of the two microphone canceller for a frame since the last call, in

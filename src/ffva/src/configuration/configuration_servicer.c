@@ -253,11 +253,12 @@ control_ret_t configuration_servicer_read_cmd(control_resource_info_t *res_info,
         }
         break;
         case CONFIGURATION_SERVICER_RESID_MIC_CLEANER:
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER_HOLD:
         {
             if (payload_len == 1 + sizeof(mic_cleaner))
             {
                 payload[0] = 0;
-                payload[1] = mic_cleaner;
+                payload[1] = (cmd_id == CONFIGURATION_SERVICER_RESID_MIC_CLEANER) ? mic_cleaner : audio_pipeline_mic_cleaner_held();
             }
             else
             {
@@ -489,6 +490,18 @@ control_ret_t configuration_servicer_write_cmd(control_resource_info_t *res_info
             {
                 mic_cleaner = payload[0];
                 audio_pipeline_set_mic_cleaner(AUDIO_PIPELINE_MIC_CLEANER_ENABLE, (float)mic_cleaner);
+            }
+            else
+            {
+                ret = CONTROL_DATA_LENGTH_ERROR;
+            }
+        }
+        break;
+        case CONFIGURATION_SERVICER_RESID_MIC_CLEANER_HOLD:
+        {
+            if (payload_len == 1 && payload[0] <= 1)
+            {
+                audio_pipeline_set_mic_cleaner(AUDIO_PIPELINE_MIC_CLEANER_HOLD, (float)payload[0]);
             }
             else
             {
