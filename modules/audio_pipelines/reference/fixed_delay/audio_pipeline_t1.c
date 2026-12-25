@@ -45,6 +45,12 @@ static uint8_t mic_cleaner_start_pending;
 static int mic_cleaner_hold_pending = -1;  /* -1: no command, 0: release, 1: hold */
 static mic_cleaner_state_t DWORD_ALIGNED mic_cleaner_state;
 
+/* Reference channels of the AEC (see audio_pipeline_set_aec_ref_channels()).
+ * Written by aec_ref_gain_rx(), read by stage_aec(). */
+static volatile uint8_t aec_ref_channels = AEC_MAX_X_CHANNELS;
+/* The channels that the AEC runs with. Only stage_aec() uses it. */
+static uint8_t aec_ref_channels_active = AEC_MAX_X_CHANNELS;
+
 static void aec_ref_gain_rx(void *arg)
 {
     (void) arg;
@@ -68,6 +74,10 @@ static void aec_ref_gain_rx(void *arg)
                 mic_cleaner_hold_pending = message[1] != 0;
             }
             taskEXIT_CRITICAL();
+        } else if (len == sizeof(uint8_t)) {
+            uint8_t channels;
+            rtos_intertile_rx_data(intertile_ctx, &channels, sizeof(channels));
+            aec_ref_channels = channels;
         } else {
             /* Not ours: drain it */
             uint8_t junk[16];
@@ -97,6 +107,28 @@ static void scale_reference(frame_data_t *frame_data)
             x[i] = (int32_t)v;
         }
     }
+}
+
+/* One reference channel: the mean of both, as a speaker that plays the sum of the
+ * channels gives it. Channel 1 is not used then. */
+static void mix_reference(frame_data_t *frame_data)
+{
+    int32_t *left = frame_data->aec_reference_audio_samples[0];
+    const int32_t *right = frame_data->aec_reference_audio_samples[1];
+    for (int i = 0; i < appconfAUDIO_PIPELINE_FRAME_ADVANCE; i++) {
+        left[i] = (int32_t)(((int64_t)left[i] + right[i]) >> 1);
+    }
+}
+
+static void init_aec(unsigned ref_channels)
+{
+    /* One thread: the AEC runs in the FreeRTOS task of its pipeline stage */
+    aec_init(&aec_state.aec_state,
+             AEC_MAX_Y_CHANNELS,
+             ref_channels,
+             AEC_MAIN_FILTER_PHASES,
+             AEC_SHADOW_FILTER_PHASES,
+             &aec_tdist_chans2_threads1);
 }
 
 static void *audio_pipeline_input_i(void *input_app_data)
@@ -214,6 +246,15 @@ static void stage_aec(frame_data_t *frame_data)
 #endif
     scale_reference(frame_data);
 
+    const uint8_t ref_channels = aec_ref_channels;
+    if (ref_channels != aec_ref_channels_active) {
+        aec_ref_channels_active = ref_channels;
+        init_aec(ref_channels);
+    }
+    if (ref_channels == 1) {
+        mix_reference(frame_data);
+    }
+
     aec_process_frame(
             &aec_state.aec_state,
             stage1_output,
@@ -269,13 +310,7 @@ static void initialize_pipeline_stages(void)
     configASSERT(delay_buf_state.delay_buf);
 #endif
 
-    /* One thread: the AEC runs in the FreeRTOS task of its pipeline stage */
-    aec_init(&aec_state.aec_state,
-             AEC_MAX_Y_CHANNELS,
-             AEC_MAX_X_CHANNELS,
-             AEC_MAIN_FILTER_PHASES,
-             AEC_SHADOW_FILTER_PHASES,
-             &aec_tdist_chans2_threads1);
+    init_aec(AEC_MAX_X_CHANNELS);
 }
 
 void audio_pipeline_init(
